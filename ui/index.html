@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ru" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Windows APP Updater</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f4f7f5; --sheet: #ffffff; --ink: #14241d; --quiet: #586a61; --line: #d9e2dd;
+  --accent: #0a7552; --on-accent: #ffffff; --track: #d3e3db; --hover: #e9f0ec;
+  --fail: #ad3427; --warn: #7d5600; --panel: #ffffff; --well: #d3e3db; --chosen: #ffffff;
+}
+:root[data-theme=dark] {
+    color-scheme: dark; --paper: #202020; --sheet: #272727; --ink: #f3f3f3; --quiet: #ababab; --line: #3a3a3a;
+    --accent: #55c79b; --on-accent: #0c1f17; --track: #414141; --hover: #313131;
+    --fail: #f0917f; --warn: #e2b456; --panel: #323232; --well: #262626; --chosen: #4a4a4a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme=system] {
+    color-scheme: dark; --paper: #202020; --sheet: #272727; --ink: #f3f3f3; --quiet: #ababab; --line: #3a3a3a;
+    --accent: #55c79b; --on-accent: #0c1f17; --track: #414141; --hover: #313131;
+    --fail: #f0917f; --warn: #e2b456; --panel: #323232; --well: #262626; --chosen: #4a4a4a;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  display: flex; flex-direction: column; overflow: hidden; user-select: none;
+  background: var(--paper); color: var(--ink);
+  font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", "Open Sans", sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Шапка: кольцо — единственный индикатор состояния */
+header { display: flex; align-items: center; gap: 20px; min-height: 124px; padding: 20px 28px 24px; }
+.ring { flex: none; width: 76px; height: 76px; position: relative; }
+.ring svg { width: 100%; height: 100%; overflow: visible; }
+.ring circle { fill: none; stroke-width: 6; transform-origin: 50% 50%; }
+.track { stroke: var(--track); }
+.arc { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); stroke-dasharray: 0 101; transition: stroke-dasharray .5s cubic-bezier(.3, .7, .2, 1); }
+.ring .disc { fill: var(--accent); stroke: none; transform: scale(0); }
+.tick, .bang { fill: none; stroke: var(--on-accent); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; }
+.count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count.long { font-size: 17px; }
+.ring[data-mode=spin] .arc { stroke-dasharray: 28 101; animation: turn 1s linear infinite; }
+.ring[data-mode=full] .disc, .ring[data-mode=bad] .disc { transform: scale(1); transition: transform .5s cubic-bezier(.3, 1.7, .5, 1); }
+.ring[data-mode=full] .tick, .ring[data-mode=bad] .bang { stroke-dashoffset: 0; transition: stroke-dashoffset .35s .22s ease-out; }
+.ring[data-mode=bad] .disc { fill: var(--fail); }
+@keyframes turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+
+.headline { flex: 1; min-width: 0; }
+h1 { font: 600 24px/1.25 "Segoe UI Variable Display", "Segoe UI", "Open Sans", sans-serif; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sub { color: var(--quiet); margin-top: 3px; user-select: text; }
+.tools { display: flex; gap: 4px; align-self: flex-start; }
+.icon { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; color: var(--quiet); }
+.icon:not(:disabled):hover, .icon[aria-expanded=true] { background: var(--hover); color: var(--ink); }
+.icon svg, .mark svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Список */
+main { flex: 1; min-height: 0; overflow-y: auto; border-block: 1px solid var(--line); background: var(--sheet); }
+ul { list-style: none; padding: 0; }
+.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 32px; gap: 0 14px; align-items: center; min-height: 62px; padding: 9px 20px 9px 28px; }
+.slot { grid-row: 1 / 3; }
+.skip { grid-column: 4; grid-row: 1 / 3; }
+.row + .row { border-top: 1px solid var(--line); }
+.row.pick:hover { background: var(--hover); }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity .25s; }
+.site { grid-column: 2 / 4; display: flex; align-items: center; gap: 4px; min-width: 0; height: 24px; font-size: 13px; color: var(--quiet); }
+.site a { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; user-select: text; cursor: pointer; }
+.site a:hover { text-decoration: underline; }
+.copy { flex: none; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 5px; border-radius: 6px; color: var(--quiet); }
+.copy:hover { background: var(--track); color: var(--ink); }
+.copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.copy.done { color: var(--accent); }
+.note { grid-column: 2 / 4; color: var(--quiet); font-size: 13px; }
+.row[data-status=fail] .note { color: var(--fail); user-select: text; }
+.ver { font-variant-numeric: tabular-nums; color: var(--quiet); text-align: right; white-space: nowrap; transition: opacity .25s; }
+.ver b { color: var(--ink); font-weight: 600; }
+.ver .was::after { content: ""; display: inline-block; width: 12px; height: 7px; margin: 0 8px 2px; background: currentColor; clip-path: polygon(0 40%, 70% 40%, 70% 0, 100% 50%, 70% 100%, 70% 60%, 0 60%); }
+.row[data-status=wait] .name, .row[data-status=wait] .ver { opacity: .6; }
+input[type=checkbox] {
+  appearance: none; width: 18px; height: 18px; display: block; border: 1.5px solid var(--quiet); border-radius: 4px; background: var(--sheet); flex: none; cursor: pointer;
+}
+input[type=checkbox]:checked, input[type=checkbox]:indeterminate { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::after { content: ""; display: block; width: 5px; height: 9px; margin: 1px auto; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+input[type=checkbox]:indeterminate::after { content: ""; display: block; width: 8px; height: 2px; margin: 6.5px auto; background: var(--on-accent); }
+input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+.mark { width: 20px; height: 20px; display: grid; place-items: center; }
+.mark.wait::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--quiet); opacity: .6; }
+.mark.busy::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--track); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mark.ok { color: var(--accent); } .mark.fail { color: var(--fail); }
+.mark.ok path { stroke-width: 2.4; stroke-dasharray: 24; animation: draw .3s ease-out; }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+.skip { width: 32px; height: 32px; opacity: 0; }
+.row:hover .skip, .row:focus-within .skip { opacity: 1; }
+
+.blank { display: grid; justify-items: start; gap: 18px; padding: 28px 28px 28px 124px; max-width: 600px; }
+
+/* Низ */
+footer { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 14px 28px; }
+footer label { display: flex; align-items: center; gap: 14px; cursor: pointer; }
+.gap { flex: 1; }
+.main, .plain { min-height: 40px; padding: 8px 18px; border-radius: 8px; font-weight: 600; }
+.main { background: var(--accent); color: var(--on-accent); }
+.main:not(:disabled):hover { filter: brightness(1.08); }
+.plain { box-shadow: inset 0 0 0 1px var(--line); background: var(--sheet); }
+.plain:not(:disabled):hover { background: var(--hover); }
+
+/* Настройки */
+#settings {
+  position: fixed; inset: 62px 24px auto auto; width: min(380px, calc(100vw - 48px)); max-height: calc(100vh - 90px); overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--panel); color: var(--ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .22);
+}
+#settings[popover]:popover-open { animation: open .16s ease-out; }
+@keyframes open { from { opacity: 0; transform: translateY(-6px); } }
+#settings h2:first-child { margin-top: 0; }
+#settings h2 { font-size: 14px; font-weight: 600; margin: 20px 0 4px; }
+#settings p { color: var(--quiet); font-size: 13px; }
+.themes { display: grid; grid-template-columns: 1.4fr 1fr 1fr; padding: 3px; margin: 8px 0 20px; border-radius: 9px; background: var(--well); border: 0; }
+.themes label { position: relative; display: grid; place-items: center; min-height: 32px; border-radius: 6px; cursor: pointer; }
+.themes input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.themes label:has(:checked) { background: var(--chosen); font-weight: 600; }
+.themes label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+#settings .set { display: grid; grid-template-columns: 18px 1fr; gap: 2px 12px; cursor: pointer; }
+#settings .set p { grid-column: 2; }
+#settings li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+#settings li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { color: var(--accent); font-weight: 600; padding: 6px 0; text-align: left; }
+.link:not(:disabled):hover { text-decoration: underline; }
+#settings input[type=checkbox]:not(:checked) { background: transparent; }
+#settings .links { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+@media (max-width: 600px) {
+  .blank { padding-left: 96px; } header { min-height: 108px; padding-inline: 20px 16px; gap: 16px; } .ring { width: 60px; height: 60px; } h1 { font-size: 20px; }
+  .row { grid-template-columns: 20px minmax(0, 1fr) 32px; padding-inline: 20px 10px; } .ver { grid-column: 2; grid-row: 2; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+  .slot { grid-row: 1 / 4; } .skip { grid-column: 3; grid-row: 1; } .site, .note { grid-column: 2; } footer { padding-inline: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .mark.ok path, #settings[popover]:popover-open { animation: none; }
+  .ring[data-mode=spin] .arc, .mark.busy::before { animation-duration: 3s; }
+}
+@media (forced-colors: active) { .main { border: 1px solid; } .themes label:has(:checked) { outline: 2px solid; } input[type=checkbox] { appearance: auto; } input[type=checkbox]::after { display: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="ring" id="ring" data-mode="spin" aria-hidden="true">
+    <svg viewBox="0 0 76 76">
+      <circle class="track" cx="38" cy="38" r="33"/>
+      <circle class="arc" id="arc" cx="38" cy="38" r="33" pathLength="100"/>
+      <circle class="disc" cx="38" cy="38" r="36"/>
+      <path class="tick" d="M24 39.5 34 49 53 29"/>
+      <path class="bang" d="M38 23v18M38 53v.1"/>
+    </svg>
+    <div class="count" id="count"></div>
+  </div>
+  <div class="headline">
+    <h1 id="title">Проверяем обновления</h1>
+    <p id="sub">Обычно это занимает несколько секунд</p>
+    <div id="live" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+  </div>
+  <div class="tools">
+    <button class="icon" id="refresh" title="Проверить обновления" aria-label="Проверить обновления"><svg viewBox="0 0 20 20"><path d="M16.5 8A7 7 0 1 0 17 11M17 4v4h-4"/></svg></button>
+    <button class="icon" id="gear" popovertarget="settings" title="Настройки" aria-label="Настройки" aria-expanded="false"><svg viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+  </div>
+</header>
+
+<main tabindex="-1">
+  <ul id="list"></ul>
+  <div class="blank" id="blank" hidden><p id="blankText"></p><button class="main" id="blankButton"></button></div>
+</main>
+
+<footer id="footer">
+  <label id="allLabel"><input type="checkbox" id="all"><span>Выбрать все</span></label>
+  <span class="gap"></span>
+  <button class="plain" id="second"></button>
+  <button class="main" id="go"></button>
+</footer>
+
+<div id="settings" popover aria-label="Настройки">
+  <h2 id="themeTitle">Тема</h2>
+  <div class="themes" role="radiogroup" aria-labelledby="themeTitle">
+    <label><input type="radio" name="theme" value="system"><span>Как в системе</span></label>
+    <label><input type="radio" name="theme" value="light"><span>Светлая</span></label>
+    <label><input type="radio" name="theme" value="dark"><span>Тёмная</span></label>
+  </div>
+  <label class="set"><input type="checkbox" id="unknown"><span>Показывать приложения без номера версии</span>
+    <p>winget не знает, что именно установлено, и может предложить уже стоящую версию.</p></label>
+  <h2>Не обновлять</h2>
+  <p id="noSkipped">Чтобы скрыть приложение, наведите на него в списке и нажмите значок справа.</p>
+  <ul id="skipped"></ul>
+  <h2>Права администратора</h2>
+  <p id="adminText"></p>
+  <button class="link" id="admin">Перезапустить от администратора</button>
+  <div class="links"><button class="link" id="log">Открыть журнал</button><p id="version"></p></div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const key = new URLSearchParams(location.search).get('key');
+const native = window.chrome && chrome.webview;
+const send = (cmd, more) => {
+  const body = JSON.stringify({ cmd, ...more });
+  if (native) native.postMessage(body);
+  else if (key) fetch('/send?key=' + key, { method: 'POST', body });
+  else if (window.fake) window.fake(cmd, more);
+};
+
+const plural = (n, one, few, many) => {
+  const d = n % 10, h = n % 100;
+  return n + ' ' + (d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many);
+};
+const apps = n => plural(n, 'приложение', 'приложения', 'приложений');
+const SVG = d => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON = { copy: SVG('M7 7V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v7a1.5 1.5 0 0 1-1.5 1.5H13M4.5 7h7A1.5 1.5 0 0 1 13 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7z'), ok: SVG('M4 10.5 8.2 15 16 6'), fail: SVG('M5 5l10 10M15 5 5 15'), hide: SVG('M3 3l14 14M8.2 5.2A8 8 0 0 1 10 5c5 0 8 5 8 5a14 14 0 0 1-2.2 2.7M5.4 6.6A14 14 0 0 0 2 10s3 5 8 5a8 8 0 0 0 3.2-.7') };
+const WORK = { wait: 'Ждёт очереди', download: 'Скачивается', verify: 'Проверяется файл', install: 'Устанавливается', ok: 'Обновлено', fail: 'Не удалось' };
+
+let S = null, seen = new Set(), picked = new Set(), lastSpoken = '';
+
+// Новое в версии начинается с первого отличающегося числа: 145.0.1 и 145.2 → «2»
+function newPart(was, now) {
+  const a = was.split(/([.\-+ ])/), b = now.split(/([.\-+ ])/);
+  let i = 0;
+  while (i < b.length - 1 && a[i] === b[i]) i++;
+  return [b.slice(0, i).join(''), b.slice(i).join('')];
+}
+
+function makeRow(it) {
+  const li = document.createElement('li');
+  li.className = 'row';
+  li.dataset.key = it.key;
+  li.innerHTML = `<div class="slot"></div><div class="name"></div><div class="ver"><span class="was"></span><span class="same"></span><b></b></div>
+    <button class="icon skip">${ICON.hide}</button><div class="site"><a target="_blank" rel="noreferrer"></a><button class="copy">${ICON.copy}<span></span></button><span class="none"></span></div><div class="note" hidden></div>`;
+  const [slot, name, ver, skip] = li.children;
+  name.textContent = it.name; name.title = it.id;
+  const [same, fresh] = newPart(it.version, it.available);
+  ver.children[0].textContent = it.version;
+  ver.children[1].textContent = same;
+  ver.children[2].textContent = fresh;
+  ver.setAttribute('role', 'text');
+  ver.setAttribute('aria-label', `с ${it.version} до ${it.available}`);
+  skip.title = 'Не обновлять это приложение';
+  skip.setAttribute('aria-label', 'Не обновлять ' + it.name);
+  skip.onclick = e => { e.stopPropagation(); picked.delete(it.key); send('skip', { id: it.id }); };
+  const [a, copy] = li.querySelector('.site').children;
+  a.onclick = e => { e.preventDefault(); e.stopPropagation(); if (!String(getSelection())) send('open', { key: it.key }); };
+  copy.title = 'Скопировать ссылку';
+  copy.setAttribute('aria-label', 'Скопировать ссылку: ' + it.name);
+  copy.onclick = e => { e.stopPropagation(); send('copy', { key: it.key }); };
+  li.onclick = e => {
+    if (e.target.closest('.site')) return;
+    const box = slot.querySelector('input');
+    if (box && !box.disabled && e.target !== box) box.click();
+  };
+  return li;
+}
+
+function paintRow(li, it, busy) {
+  const choose = !it.status || (it.status === 'fail' && !busy);
+  li.dataset.status = it.status;
+  li.classList.toggle('pick', choose && !busy);
+  const slot = li.firstChild, kind = choose ? 'box' : it.status;
+  if (slot.dataset.kind !== kind) {
+    slot.dataset.kind = kind;
+    if (choose) {
+      slot.innerHTML = '<input type="checkbox">';
+      slot.firstChild.setAttribute('aria-label', it.name);
+      slot.firstChild.onchange = e => { e.target.checked ? picked.add(it.key) : picked.delete(it.key); paint(); };
+    } else {
+      const cls = { wait: 'wait', ok: 'ok', fail: 'fail' }[kind] || 'busy';
+      slot.innerHTML = `<div class="mark ${cls}" role="img">${ICON[kind] || ''}</div>`;
+      slot.firstChild.setAttribute('aria-label', WORK[kind]);
+    }
+  }
+  if (choose) { slot.firstChild.checked = picked.has(it.key); slot.firstChild.disabled = busy; }
+  const [a, copy, none] = li.querySelector('.site').children;
+  a.hidden = copy.hidden = !it.link; none.hidden = !!it.link;
+  if (it.link && a.dataset.url !== it.link) { a.dataset.url = a.href = a.title = it.link; a.textContent = it.link; }
+  none.textContent = it.noLink ? 'Ссылка не найдена' : busy ? '' : 'Ищем ссылку…';
+  const note = li.querySelector('.note');
+  note.textContent = it.status === 'fail' ? it.message : it.explicit && !it.status ? 'winget не включает его в «обновить всё»: приложение обычно обновляется само' : '';
+  note.hidden = !note.textContent;
+  li.querySelector('.skip').style.visibility = choose && !busy ? '' : 'hidden';
+}
+
+function ring(mode, part, label) {
+  $('ring').dataset.mode = mode;
+  $('arc').style.strokeDasharray = mode === 'part' ? `${part > 0 ? Math.max(part * 100, .1) : 0} 101` : '';
+  $('arc').style.visibility = mode === 'part' && part <= 0 ? 'hidden' : '';
+  $('count').textContent = label || '';
+  $('count').classList.toggle('long', String(label || '').length > 3);
+}
+
+function button(el, text, act, off) {
+  el.hidden = !text;
+  el.textContent = text || '';
+  el.onclick = act || null;
+  el.disabled = !!off;
+}
+
+function paint() {
+  const s = S, phase = s.phase, busy = phase === 'updating' || phase === 'fixing' || phase === 'checking';
+  const items = s.items || [], open = items.filter(i => i.status !== 'ok');
+  const chosen = open.filter(i => picked.has(i.key));
+  let title = '', sub = '', spoken = '';
+
+  // Список: строки живут, пока живо приложение, поэтому анимации не сбиваются
+  const list = $('list'), old = new Map([...list.children].map(li => [li.dataset.key, li]));
+  items.forEach((it, i) => {
+    const li = old.get(it.key) || makeRow(it);
+    old.delete(it.key);
+    if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null);
+    paintRow(li, it, busy);
+  });
+  old.forEach(li => li.remove());
+  list.style.opacity = phase === 'checking' ? .45 : '';
+
+  let blank = '', blankAct = null;
+  const run = () => send('update', { keys: chosen.map(i => i.key) });
+  let main = [], second = [];
+
+  if (phase === 'checking') {
+    ring('spin'); title = 'Проверяем обновления'; sub = 'Обычно это занимает несколько секунд';
+  } else if (phase === 'fixing') {
+    ring('spin'); title = 'Устанавливаем winget'; sub = s.current || 'Подготовка';
+  } else if (phase === 'nowinget') {
+    ring('bad'); title = 'Не найден winget'; sub = 'Без него программа не может проверять и ставить обновления';
+    blank = s.error || 'winget входит в «Установщик приложения» от Microsoft. Программа скачает его с официальной страницы и установит.';
+    blankAct = ['Установить winget', () => send('fix')];
+  } else if (phase === 'error') {
+    ring('bad'); title = 'Проверить не получилось'; sub = 'Подробности есть в журнале, он открывается из настроек';
+    blank = s.error; blankAct = ['Проверить снова', () => send('check')];
+  } else if (phase === 'updating') {
+    const cur = items.find(i => i.key === s.current);
+    const part = cur && cur.percent >= 0 ? cur.percent / 100 * .6 : cur && cur.status === 'install' ? .7 : 0;
+    ring('part', Math.max((s.finished + part) / Math.max(s.total, 1), .02), `${Math.min(s.finished + 1, s.total)}/${s.total}`);
+    title = cur ? 'Обновляем ' + cur.name : 'Обновляем';
+    const what = cur ? WORK[cur.status] + (cur.percent >= 0 ? ' ' + cur.percent + ' %' : '') : '';
+    sub = s.stopping ? 'Остановимся, когда закончится это приложение' : what;
+    if (cur && cur.status === 'install' && !s.stopping && !s.admin) sub += '. Windows может запросить разрешение';
+    spoken = title;
+    second = s.stopping ? ['Прервать сейчас', () => send('kill')] : ['Остановить', () => send('stop')];
+  } else if (phase === 'done') {
+    if (s.ok) { ring('full'); title = 'Обновлено ' + apps(s.ok); }
+    else if (s.failed) { ring('bad'); title = s.failed === 1 ? 'Обновить не удалось' : 'Ничего не обновилось'; }
+    else { ring('part', 0, String(open.length)); title = 'Обновление остановлено'; }
+    const bits = [];
+    if (s.failed && s.ok) bits.push('Не удалось обновить ' + apps(s.failed));
+    if (s.failed && !s.ok) bits.push('Причина указана под названием');
+    if (s.reboot) bits.push('Перезагрузите компьютер, чтобы закончить установку');
+    if (!bits.length) bits.push(open.length ? 'Ещё можно обновить ' + apps(open.length) : 'Всё готово');
+    sub = bits.join('. ');
+  } else if (!items.length) {
+    ring('full'); title = 'Всё обновлено'; sub = 'Проверено в ' + s.checkedAt;
+    const n = s.settings.skipped.length;
+    blank = 'Новых версий нет.' + (n ? ` Не проверяем ${apps(n)} из списка «Не обновлять».` : '');
+    blankAct = ['Проверить снова', () => send('check')];
+  } else {
+    ring('part', chosen.length / items.length, String(items.length));
+    title = 'Можно обновить ' + apps(items.length);
+    sub = (chosen.length === items.length ? 'Выбраны все' : 'Выбрано ' + chosen.length) + ', проверено в ' + s.checkedAt;
+  }
+
+  if (phase === 'ready' || phase === 'done') {
+    const again = chosen.length > 0 && chosen.every(i => i.status === 'fail');
+    if (open.length) main = [again ? 'Повторить' : chosen.length === open.length && open.length > 1 ? 'Обновить все' : chosen.length ? 'Обновить ' + apps(chosen.length) : 'Обновить', run, !chosen.length];
+    else if (items.length) main = ['Проверить снова', () => send('check')];
+  }
+  button($('go'), ...main); button($('second'), ...second);
+
+  $('title').textContent = title; $('title').title = title; $('sub').textContent = sub;
+  spoken = spoken || (phase === 'ready' ? title : title + '. ' + sub);
+  if (spoken !== lastSpoken) $('live').textContent = lastSpoken = spoken;
+
+  $('blank').hidden = !blankAct;
+  if (blankAct) { $('blankText').textContent = blank; button($('blankButton'), ...blankAct); }
+  const canPick = open.length > 1 && !busy;
+  $('footer').hidden = !items.length || phase === 'checking' && !items.length;
+  $('allLabel').hidden = !canPick;
+  $('all').checked = chosen.length === open.length;
+  $('all').indeterminate = chosen.length > 0 && chosen.length < open.length;
+  $('refresh').disabled = busy;
+
+  $('unknown').checked = s.settings.includeUnknown; $('unknown').disabled = busy;
+  $('noSkipped').hidden = s.settings.skipped.length > 0;
+  $('skipped').replaceChildren(...s.settings.skipped.map(x => {
+    const li = document.createElement('li'), name = document.createElement('span'), b = document.createElement('button');
+    name.textContent = x.name; name.title = x.id;
+    b.className = 'link'; b.textContent = 'Вернуть'; b.disabled = busy;
+    b.setAttribute('aria-label', 'Вернуть ' + x.name);
+    b.onclick = () => send('unskip', { id: x.id });
+    li.append(name, b); return li;
+  }));
+  $('adminText').textContent = s.admin ? 'Программа запущена от администратора: Windows не будет спрашивать разрешение для каждого приложения.'
+    : 'Windows спросит разрешение один раз, а не для каждого приложения. Некоторые установщики в этом режиме не работают.';
+  $('admin').hidden = s.admin; $('admin').disabled = busy;
+  $('version').textContent = 'Версия ' + s.app;
+}
+
+let copied = 0;
+function showCopied(id) {
+  const li = [...$('list').children].find(x => x.dataset.key === id);
+  if (!li) return;
+  const b = li.querySelector('.copy');
+  b.classList.add('done'); b.innerHTML = ICON.ok + '<span>Скопировано</span>';
+  $('live').textContent = 'Ссылка скопирована';
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => { b.classList.remove('done'); b.innerHTML = ICON.copy + '<span></span>'; }, 1800);
+}
+
+window.show = s => {
+  S = s;
+  document.documentElement.dataset.theme = s.theme;
+  for (const r of document.getElementsByName('theme')) r.checked = r.value === s.theme;
+  // Новые приложения выбраны сразу, кроме тех, что обновляются сами
+  for (const i of s.items) if (!seen.has(i.key)) { seen.add(i.key); if (!i.explicit) picked.add(i.key); }
+  paint();
+  if (s.copiedN > copied) showCopied(s.copied);
+  copied = s.copiedN;
+};
+
+for (const r of document.getElementsByName('theme')) r.onchange = () => send('theme', { name: r.value });
+$('all').onchange = e => { for (const i of S.items) if (i.status !== 'ok') e.target.checked ? picked.add(i.key) : picked.delete(i.key); paint(); };
+$('refresh').onclick = () => send('check');
+$('unknown').onchange = e => send('unknown', { on: e.target.checked });
+$('admin').onclick = () => send('admin');
+$('log').onclick = () => send('log');
+$('settings').ontoggle = e => $('gear').setAttribute('aria-expanded', e.newState === 'open');
+document.addEventListener('keydown', e => { if (e.key === 'F5') { e.preventDefault(); if (!$('refresh').disabled) send('check'); } });
+if (!native && key) new EventSource('/events?key=' + key).onmessage = e => show(JSON.parse(e.data));
+send('ready');
+</script>
+</body>
+</html>

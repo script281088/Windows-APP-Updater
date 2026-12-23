@@ -1,0 +1,9 @@
+/dist/
+*.exe
+*.syso
+*.log
+*.zip
+.env
+.vs/
+.vscode/
+.idea/
