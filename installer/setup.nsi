@@ -449,6 +449,9 @@ Section
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
   ${EndIf}
 
+  ; Windows запоминает старый значок ярлыка: просим его перечитать
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${REGKEY}" "Publisher" "script281088"

@@ -7,4 +7,5 @@ mkdir -p dist
 go test .
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/WindowsAppUpdater.exe .
 makensis -V2 -INPUTCHARSET UTF8 installer/setup.nsi
-(cd dist && sha256sum *-Setup-x64.exe > SHA256SUMS.txt)
+VERSION=$(sed -n 's/^!define VERSION "\(.*\)"$/\1/p' installer/setup.nsi)
+(cd dist && sha256sum "Windows-APP-Updater-$VERSION-Setup-x64.exe" > SHA256SUMS.txt)

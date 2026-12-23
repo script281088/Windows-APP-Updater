@@ -23,7 +23,7 @@ Get-FileHash .\Windows-APP-Updater-1.1.1-Setup-x64.exe -Algorithm SHA256
 Значение должно совпасть со строкой из `SHA256SUMS.txt`:
 
 ```text
-26d946426792f492f09ab4c5c2ae02bd5f0f3bbd88ab5b2ca3218505608061b7
+cb4212e3f82f60e3c019d480fbd074df87deae8c03143516c36ce472aaeb68ca
 ```
 
 ## Предыдущие выпуски
