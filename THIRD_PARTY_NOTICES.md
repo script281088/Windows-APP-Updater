@@ -1,6 +1,16 @@
-# Сторонние компоненты
+# Лицензии и правообладатели
 
-Windows APP Updater включает открытые библиотеки. Ниже тексты их лицензий.
+[MIT](LICENSE) распространяется на собственный код и документацию Windows APP Updater, включая интерфейс и установщик. Copyright (c) 2026 script281088. При передаче копий сохраняйте уведомление об авторских правах и условия MIT.
+
+В программу включены открытые библиотеки. У каждой сохраняются свои условия.
+
+| Компонент | Правообладатели и условия | Исходники |
+| --- | --- | --- |
+| go-webview2 | Copyright (c) 2020 John Chadwick, часть кода Copyright (c) 2017 Serge Zaitsev. MIT. | [Проект](https://github.com/wailsapp/go-webview2) |
+| go-webview2/webviewloader | Copyright (c) 2020 John Chadwick, Copyright (c) 2022 Wails Project Developers. ISC. | [Проект](https://github.com/wailsapp/go-webview2) |
+| golang.org/x/sys и среда выполнения Go | Copyright 2009 The Go Authors. BSD-3-Clause. | [Проект](https://github.com/golang/sys) |
+
+Код библиотек в `third_party` сокращён: удалены тесты и неиспользуемые файлы. Полные тексты лицензий приведены ниже.
 
 ## go-webview2
 
