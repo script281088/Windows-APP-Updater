@@ -4,6 +4,8 @@
 
 [Скачать для Windows x64](https://github.com/script281088/Windows-APP-Updater/releases/download/v1.1.1/Windows-APP-Updater-1.1.1-Setup-x64.exe) · [Что входит в выпуск](RELEASE.md) · [Сборка из исходников](BUILD.md)
 
+> **Проект независимый и не связан с Microsoft.** Windows и WinGet принадлежат Microsoft.
+
 ![Список обновлений в тёмной теме. На примере девять приложений, восемь из них выбраны.](docs/dark.png)
 
 ## Первый запуск
@@ -88,7 +90,6 @@
 - Состав каталога и доступность версий зависят от winget.
 - Примеры на снимках экрана содержат демонстрационные данные.
 - Поведение интерфейса подсказано примерами из каталога [Open UI](https://github.com/21ar/open-ui).
-- Проект независимый и не связан с Microsoft. Windows и WinGet принадлежат Microsoft.
 
 ## Лицензия и исходники
 
