@@ -128,3 +128,10 @@ func TestCatalogLink(t *testing.T) {
 		}
 	}
 }
+
+func TestModifiedPortable(t *testing.T) {
+	r := Explain(0x8A150057)
+	if r.OK || !strings.Contains(r.Message, "изменён") || strings.Contains(r.Message, "0x") {
+		t.Errorf("%+v", r)
+	}
+}

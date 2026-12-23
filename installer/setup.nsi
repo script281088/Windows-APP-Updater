@@ -8,7 +8,7 @@ Unicode true
 !include FileFunc.nsh
 
 !define NAME "Windows APP Updater"
-!define VERSION "1.1.0"
+!define VERSION "1.1.1"
 !define EXE "WindowsAppUpdater.exe"
 !define SETTINGS "Software\Windows APP Updater"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall"

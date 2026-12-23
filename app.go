@@ -18,7 +18,7 @@ import (
 
 const (
 	appName    = "Windows APP Updater"
-	appVersion = "1.1.0"
+	appVersion = "1.1.1"
 )
 
 type Item struct {
@@ -34,6 +34,7 @@ type Item struct {
 	Message   string `json:"message"`
 	Link      string `json:"link"`
 	NoLink    bool   `json:"noLink"`
+	CanForce  bool   `json:"canForce"` // поможет повтор с --force
 }
 
 type Skipped struct {
@@ -159,7 +160,11 @@ func (a *App) Handle(msg string) {
 	case "check":
 		go a.Check()
 	case "update":
-		go a.Update(c.Keys)
+		go a.Update(c.Keys, false)
+	case "force": // только по кнопке «Заменить всё равно» и только для одного приложения
+		if a.canForce(c.Key) {
+			go a.Update([]string{c.Key}, true)
+		}
 	case "stop":
 		a.change(func(s *State) { s.Stopping = s.Phase == "updating" })
 	case "kill":
@@ -370,7 +375,18 @@ func (a *App) restoreIDs(ctx context.Context, path string, pkgs []Package) []Pac
 	return res
 }
 
-func (a *App) Update(keys []string) {
+func (a *App) canForce(key string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, it := range a.st.Items {
+		if it.Key == key {
+			return it.CanForce
+		}
+	}
+	return false
+}
+
+func (a *App) Update(keys []string, force bool) {
 	if len(keys) == 0 || !a.begin("updating") {
 		return
 	}
@@ -386,11 +402,11 @@ func (a *App) Update(keys []string) {
 	}
 	var queue []Item
 	a.change(func(s *State) {
-		s.Finished, s.OK, s.Failed, s.Reboot, s.Current = 0, 0, 0, false, ""
+		s.Finished, s.OK, s.Failed, s.Current = 0, 0, 0, "" // Reboot держим до новой проверки
 		for i := range s.Items {
 			it := &s.Items[i]
 			if want[it.Key] && it.Status != "ok" {
-				it.Status, it.Message, it.Percent = "wait", "", -1
+				it.Status, it.Message, it.Percent, it.CanForce = "wait", "", -1, false
 				queue = append(queue, *it)
 			}
 		}
@@ -403,7 +419,7 @@ func (a *App) Update(keys []string) {
 		if stop {
 			break
 		}
-		a.updateOne(path, it)
+		a.updateOne(path, it, force)
 	}
 	a.end(func(s *State) {
 		for i := range s.Items {
@@ -419,7 +435,7 @@ func (a *App) Update(keys []string) {
 
 func isSelf(id string) bool { return id == "Microsoft.AppInstaller" || id == "9NBLGGH4NNS1" }
 
-func (a *App) updateOne(path string, it Item) {
+func (a *App) updateOne(path string, it Item, force bool) {
 	set := func(f func(x *Item)) {
 		a.change(func(s *State) {
 			for i := range s.Items {
@@ -436,6 +452,9 @@ func (a *App) updateOne(path string, it Item) {
 		"--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"}
 	if it.Source != "" {
 		args = append(args, "--source", it.Source)
+	}
+	if force {
+		args = append(args, "--force")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -474,6 +493,7 @@ func (a *App) updateOne(path string, it Item) {
 		for i := range s.Items {
 			if x := &s.Items[i]; x.Key == it.Key {
 				x.Percent, x.Message, x.Status = -1, res.Message, "fail"
+				x.CanForce = code == codeModified && !force && !killed
 				if res.OK {
 					x.Status = "ok"
 				}

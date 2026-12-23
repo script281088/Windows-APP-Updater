@@ -78,6 +78,8 @@ ul { list-style: none; padding: 0; }
 .copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .copy.done { color: var(--accent); }
 .note { grid-column: 2 / 4; color: var(--quiet); font-size: 13px; }
+.force { display: block; margin: 6px 0 2px; min-height: 30px; padding: 4px 12px; border-radius: 6px; font-weight: 600; color: var(--ink); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--quiet); }
+.force:hover { background: var(--track); }
 .row[data-status=fail] .note { color: var(--fail); user-select: text; }
 .ver { font-variant-numeric: tabular-nums; color: var(--quiet); text-align: right; white-space: nowrap; transition: opacity .25s; }
 .ver b { color: var(--ink); font-weight: 600; }
@@ -287,8 +289,17 @@ function paintRow(li, it, busy) {
   if (it.link && a.dataset.url !== it.link) { a.dataset.url = a.href = a.title = it.link; a.textContent = it.link; }
   none.textContent = it.noLink ? 'Ссылка не найдена' : busy ? '' : 'Ищем ссылку…';
   const note = li.querySelector('.note');
+  const fail = it.status === 'fail' && it.canForce && !busy;
   note.textContent = it.status === 'fail' ? it.message : it.explicit && !it.status ? 'winget не включает его в «обновить всё»: приложение обычно обновляется само' : '';
   note.hidden = !note.textContent;
+  if (fail) {
+    const b = document.createElement('button');
+    b.className = 'force'; b.textContent = 'Заменить всё равно';
+    b.title = 'winget запишет новую версию поверх изменённого файла';
+    b.setAttribute('aria-label', 'Заменить всё равно: ' + it.name);
+    b.onclick = e => { e.stopPropagation(); send('force', { key: it.key }); };
+    note.append(b);
+  }
   li.querySelector('.skip').style.visibility = choose && !busy ? '' : 'hidden';
 }
 
